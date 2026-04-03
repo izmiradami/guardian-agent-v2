@@ -1,0 +1,638 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8"/>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+  <title>Guardian Agent</title>
+  <link href="https://fonts.googleapis.com/css2?family=Space+Mono:wght@400;700&family=Syne:wght@400;600;800&display=swap" rel="stylesheet">
+  <style>
+    :root {
+      --bg: #030508;
+      --surface: #0b0e17;
+      --surface2: #111520;
+      --border: #1c2235;
+      --border2: #252d42;
+      --green: #00e5a0;
+      --green-dim: #00e5a015;
+      --green-mid: #00e5a055;
+      --red: #ff4560;
+      --red-dim: #ff456018;
+      --amber: #ffb340;
+      --amber-dim: #ffb34018;
+      --blue: #4d9fff;
+      --purple: #a78bfa;
+      --text: #e2e8f8;
+      --text2: #8892aa;
+      --text3: #3d4860;
+      --mono: 'Space Mono', monospace;
+      --sans: 'Syne', sans-serif;
+    }
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+    body { background: var(--bg); color: var(--text); font-family: var(--mono); min-height: 100vh; overflow-x: hidden; }
+    body::before {
+      content: ''; position: fixed; inset: 0;
+      background-image: linear-gradient(var(--border) 1px, transparent 1px), linear-gradient(90deg, var(--border) 1px, transparent 1px);
+      background-size: 40px 40px; opacity: 0.2; pointer-events: none; z-index: 0;
+    }
+    .wrap { position: relative; z-index: 1; max-width: 1060px; margin: 0 auto; padding: 28px 20px 60px; }
+
+    /* Header */
+    .header { display: flex; align-items: center; justify-content: space-between; margin-bottom: 20px; flex-wrap: wrap; gap: 10px; }
+    .logo { display: flex; align-items: center; gap: 12px; }
+    .logo-icon { width: 40px; height: 40px; background: var(--green); border-radius: 10px; display: flex; align-items: center; justify-content: center; font-size: 20px; }
+    .logo-text { font-family: var(--sans); font-size: 22px; font-weight: 800; color: var(--text); letter-spacing: -0.02em; }
+    .logo-text span { color: var(--green); }
+    .header-right { display: flex; align-items: center; gap: 10px; }
+    .badge { display: flex; align-items: center; gap: 6px; background: var(--green-dim); border: 1px solid var(--green-mid); border-radius: 20px; padding: 5px 12px; font-size: 10px; color: var(--green); letter-spacing: 0.1em; text-transform: uppercase; }
+    .badge-dot { width: 6px; height: 6px; border-radius: 50%; background: var(--green); animation: pulse 2s infinite; }
+    @keyframes pulse { 0%,100%{opacity:1} 50%{opacity:.4} }
+
+    /* Live prices */
+    .prices-bar {
+      display: flex; gap: 8px; flex-wrap: wrap;
+      background: var(--surface); border: 1px solid var(--border);
+      border-radius: 12px; padding: 10px 16px; margin-bottom: 18px;
+      align-items: center;
+    }
+    .price-item { display: flex; align-items: center; gap: 6px; font-size: 11px; }
+    .price-sym { color: var(--text2); }
+    .price-val { color: var(--text); font-weight: 700; }
+    .price-chg { font-size: 10px; }
+    .price-chg.up { color: var(--green); }
+    .price-chg.dn { color: var(--red); }
+    .price-div { width: 1px; height: 16px; background: var(--border2); }
+    .price-loading { font-size: 10px; color: var(--text3); }
+
+    /* Pipeline */
+    .pipeline { display: flex; align-items: center; gap: 4px; background: var(--surface); border: 1px solid var(--border); border-radius: 14px; padding: 14px 18px; margin-bottom: 18px; overflow-x: auto; }
+    .pipe-step { display: flex; flex-direction: column; align-items: center; flex: 1; min-width: 70px; gap: 6px; }
+    .pipe-icon { width: 42px; height: 42px; border-radius: 10px; background: var(--surface2); border: 1px solid var(--border2); display: flex; align-items: center; justify-content: center; font-size: 17px; transition: all 0.4s; }
+    .pipe-step.active .pipe-icon { border-color: var(--green); background: var(--green-dim); box-shadow: 0 0 16px var(--green-dim); }
+    .pipe-step.done .pipe-icon   { border-color: var(--green); background: #001a10; }
+    .pipe-step.rejected .pipe-icon { border-color: var(--red); background: var(--red-dim); }
+    .pipe-label { font-size: 9px; color: var(--text3); text-transform: uppercase; letter-spacing: 0.07em; text-align: center; transition: color 0.3s; }
+    .pipe-step.active .pipe-label { color: var(--green); }
+    .pipe-step.done .pipe-label   { color: var(--green); }
+    .pipe-step.rejected .pipe-label { color: var(--red); }
+    .pipe-arrow { color: var(--border2); font-size: 11px; flex-shrink: 0; transition: color 0.3s; }
+    .pipe-arrow.lit { color: var(--green); }
+    .pipe-arrow.rejected { color: var(--red); }
+
+    /* Banner */
+    .banner { padding: 11px 16px; border-radius: 10px; font-size: 12px; margin-bottom: 14px; display: none; align-items: center; gap: 10px; }
+    .banner.show { display: flex; }
+    .banner.pass { background: #001a10; border: 1px solid #00e5a044; color: var(--green); }
+    .banner.fail { background: #1a0008; border: 1px solid #ff456044; color: var(--red); }
+    .banner.info { background: var(--green-dim); border: 1px solid var(--green-mid); color: var(--green); }
+
+    /* Sign steps */
+    .sign-steps { margin-bottom: 14px; display: none; }
+    .sign-steps.show { display: block; }
+    .sign-step { display: flex; align-items: center; gap: 10px; padding: 8px 14px; border-radius: 8px; margin-bottom: 4px; font-size: 11px; background: var(--surface); border: 1px solid var(--border); color: var(--text3); transition: all 0.3s; }
+    .sign-step.active { color: var(--text); border-color: var(--green-mid); background: var(--green-dim); }
+    .sign-step.done   { color: var(--green); border-color: #00e5a033; background: #001a1044; }
+    .sign-step.warn   { color: var(--amber); border-color: var(--amber-dim); background: var(--amber-dim); }
+    .sign-dot { width: 7px; height: 7px; border-radius: 50%; background: var(--border2); flex-shrink: 0; transition: all 0.3s; }
+    .sign-step.active .sign-dot { background: var(--green); animation: pulse 1s infinite; }
+    .sign-step.done .sign-dot   { background: var(--green); }
+    .sign-step.warn .sign-dot   { background: var(--amber); }
+
+    /* Grid */
+    .grid3 { display: grid; grid-template-columns: 1.1fr 0.9fr; gap: 14px; margin-bottom: 14px; }
+    @media(max-width:700px){ .grid3 { grid-template-columns: 1fr; } }
+
+    /* Panel */
+    .panel { background: var(--surface); border: 1px solid var(--border); border-radius: 14px; overflow: hidden; }
+    .panel-head { padding: 11px 16px; border-bottom: 1px solid var(--border); display: flex; align-items: center; gap: 8px; font-size: 10px; color: var(--text2); letter-spacing: 0.1em; text-transform: uppercase; }
+    .panel-body { padding: 16px; }
+
+    /* Chat */
+    .quick-cmds { display: flex; flex-wrap: wrap; gap: 5px; margin-bottom: 9px; }
+    .quick-cmd { background: var(--surface2); border: 1px solid var(--border2); border-radius: 6px; color: var(--text2); padding: 4px 9px; font-family: var(--mono); font-size: 10px; cursor: pointer; transition: all 0.2s; white-space: nowrap; }
+    .quick-cmd:hover { border-color: var(--green); color: var(--green); background: var(--green-dim); }
+    .chat-box { background: var(--surface2); border: 1px solid var(--border); border-radius: 10px; height: 220px; overflow-y: auto; padding: 12px; margin-bottom: 10px; font-size: 12px; line-height: 1.7; scroll-behavior: smooth; }
+    .chat-msg { margin-bottom: 10px; display: flex; flex-direction: column; gap: 3px; }
+    .chat-role { font-size: 9px; letter-spacing: 0.1em; text-transform: uppercase; }
+    .chat-msg.user .chat-role  { color: var(--blue); }
+    .chat-msg.agent .chat-role { color: var(--green); }
+    .chat-msg.sys .chat-role   { color: var(--text3); }
+    .chat-msg.user .chat-text  { color: var(--text); }
+    .chat-msg.agent .chat-text { color: var(--green); }
+    .chat-msg.sys .chat-text   { color: var(--text2); font-style: italic; }
+    .chat-input-row { display: flex; gap: 8px; }
+    .chat-input { flex: 1; background: var(--surface2); border: 1px solid var(--border2); border-radius: 8px; color: var(--text); padding: 9px 13px; font-family: var(--mono); font-size: 12px; outline: none; transition: border-color 0.2s; }
+    .chat-input:focus { border-color: var(--green); }
+    .chat-input::placeholder { color: var(--text3); }
+    .send-btn { background: var(--green); border: none; border-radius: 8px; color: #000; padding: 9px 15px; font-family: var(--mono); font-size: 12px; font-weight: 700; cursor: pointer; transition: opacity 0.2s, transform 0.1s; white-space: nowrap; }
+    .send-btn:hover:not(:disabled) { opacity: 0.85; transform: translateY(-1px); }
+    .send-btn:disabled { opacity: 0.3; cursor: not-allowed; }
+
+    /* Right col tabs */
+    .tabs { display: flex; gap: 0; border-bottom: 1px solid var(--border); }
+    .tab { flex: 1; padding: 10px; font-size: 10px; text-align: center; color: var(--text3); cursor: pointer; letter-spacing: 0.08em; text-transform: uppercase; transition: all 0.2s; border-bottom: 2px solid transparent; }
+    .tab.active { color: var(--green); border-bottom-color: var(--green); }
+
+    .tab-content { display: none; padding: 16px; }
+    .tab-content.show { display: block; }
+
+    /* Policy */
+    .policy-row { display: flex; align-items: center; justify-content: space-between; margin-bottom: 10px; font-size: 11px; }
+    .policy-key { color: var(--text2); }
+    .policy-val { background: var(--surface2); border: 1px solid var(--border2); border-radius: 6px; color: var(--text); padding: 5px 9px; font-family: var(--mono); font-size: 12px; outline: none; width: 100px; text-align: right; transition: border-color 0.2s; }
+    .policy-val:focus { border-color: var(--green); }
+    .toggle-row { display: flex; align-items: center; justify-content: space-between; font-size: 11px; color: var(--text2); margin-bottom: 10px; }
+    .toggle { width: 34px; height: 19px; background: var(--border2); border-radius: 10px; cursor: pointer; position: relative; transition: background 0.2s; flex-shrink: 0; }
+    .toggle.on { background: var(--green); }
+    .toggle::after { content:''; position: absolute; width: 13px; height: 13px; background: #fff; border-radius: 50%; top: 3px; left: 3px; transition: transform 0.2s; }
+    .toggle.on::after { transform: translateX(15px); }
+    .guardian-tag { display: inline-flex; align-items: center; gap: 5px; background: var(--green-dim); border: 1px solid var(--green-mid); border-radius: 20px; padding: 4px 12px; font-size: 9px; color: var(--green); letter-spacing: 0.1em; text-transform: uppercase; margin-top: 8px; }
+
+    /* Vault */
+    .vault-box { background: var(--bg); border: 1px solid var(--border2); border-radius: 8px; padding: 10px 12px; margin-bottom: 10px; font-size: 11px; }
+    .vault-path { color: var(--green); margin-bottom: 7px; font-size: 11px; }
+    .vault-row { display: flex; justify-content: space-between; color: var(--text2); margin-bottom: 3px; }
+    .vault-val { color: var(--text); }
+    .vault-key { background: var(--surface2); border: 1px dashed var(--border2); border-radius: 8px; padding: 10px; text-align: center; font-size: 10px; color: var(--text3); line-height: 1.8; transition: all 0.4s; }
+    .vault-status { margin-top: 9px; display: flex; align-items: center; gap: 8px; font-size: 11px; }
+
+    /* TX result */
+    .tx-result { background: var(--bg); border: 1px solid var(--green-mid); border-radius: 8px; padding: 10px 12px; font-size: 11px; margin-top: 10px; display: none; }
+    .tx-result.show { display: block; }
+    .tx-row { display: flex; justify-content: space-between; margin-bottom: 3px; }
+    .tx-key { color: var(--text2); }
+    .tx-val { color: var(--green); word-break: break-all; max-width: 170px; text-align: right; }
+
+    /* TX History */
+    .tx-history { max-height: 200px; overflow-y: auto; }
+    .tx-hist-item { display: flex; justify-content: space-between; align-items: center; padding: 8px 0; border-bottom: 1px solid var(--border); font-size: 11px; }
+    .tx-hist-item:last-child { border-bottom: none; }
+    .tx-hist-left { display: flex; flex-direction: column; gap: 2px; }
+    .tx-hist-hash { color: var(--text2); font-size: 10px; }
+    .tx-hist-detail { color: var(--text); }
+    .tx-hist-status { font-size: 10px; padding: 3px 8px; border-radius: 4px; }
+    .tx-hist-status.ok  { background: var(--green-dim); color: var(--green); }
+    .tx-hist-status.rej { background: var(--red-dim); color: var(--red); }
+    .tx-empty { color: var(--text3); font-size: 11px; text-align: center; padding: 20px 0; }
+
+    /* Logs */
+    .logs { background: var(--surface); border: 1px solid var(--border); border-radius: 14px; overflow: hidden; }
+    .log-body { padding: 12px 16px; font-size: 11px; max-height: 170px; overflow-y: auto; line-height: 1.9; scroll-behavior: smooth; }
+    .log-line { display: flex; gap: 10px; }
+    .log-ts  { color: var(--text3); flex-shrink: 0; }
+    .log-msg { color: var(--text2); }
+    .log-msg.hi    { color: var(--text); }
+    .log-msg.green { color: var(--green); }
+    .log-msg.red   { color: var(--red); }
+    .log-msg.amber { color: var(--amber); }
+    .log-msg.blue  { color: var(--blue); }
+    .log-cursor { animation: blink 1s step-end infinite; }
+    @keyframes blink { 0%,100%{opacity:1} 50%{opacity:0} }
+  </style>
+</head>
+<body>
+<div class="wrap">
+
+  <!-- Header -->
+  <div class="header">
+    <div class="logo">
+      <div class="logo-icon">🛡️</div>
+      <div class="logo-text">Guardian<span>Agent</span></div>
+    </div>
+    <div class="header-right">
+      <div class="badge"><div class="badge-dot"></div>Zero-trust · OWS</div>
+    </div>
+  </div>
+
+  <!-- Live Prices -->
+  <div class="prices-bar" id="prices-bar">
+    <div class="price-loading">Loading live prices...</div>
+  </div>
+
+  <!-- Pipeline -->
+  <div class="pipeline">
+    <div class="pipe-step" id="ps-agent"><div class="pipe-icon">🤖</div><div class="pipe-label">AI Agent</div></div>
+    <div class="pipe-arrow" id="pa-1">▶</div>
+    <div class="pipe-step" id="ps-iface"><div class="pipe-icon">⚙️</div><div class="pipe-label">Interface</div></div>
+    <div class="pipe-arrow" id="pa-2">▶</div>
+    <div class="pipe-step" id="ps-policy"><div class="pipe-icon">🛡️</div><div class="pipe-label">Policy Eng.</div></div>
+    <div class="pipe-arrow" id="pa-3">▶</div>
+    <div class="pipe-step" id="ps-signer"><div class="pipe-icon">✍️</div><div class="pipe-label">Signer</div></div>
+    <div class="pipe-arrow" id="pa-4">▶</div>
+    <div class="pipe-step" id="ps-vault"><div class="pipe-icon">🔒</div><div class="pipe-label">Vault</div></div>
+  </div>
+
+  <!-- Banner -->
+  <div class="banner" id="banner"></div>
+
+  <!-- Sign steps -->
+  <div class="sign-steps" id="sign-steps">
+    <div class="sign-step" id="ss-1"><div class="sign-dot"></div><span>Decrypting key from vault (AES-256-GCM)...</span></div>
+    <div class="sign-step" id="ss-2"><div class="sign-dot"></div><span>Signing transaction with secp256k1...</span></div>
+    <div class="sign-step" id="ss-3"><div class="sign-dot"></div><span>Zeroizing key from memory... key = 0x0000000000000000</span></div>
+    <div class="sign-step" id="ss-4"><div class="sign-dot"></div><span>Broadcasting signed transaction to network...</span></div>
+  </div>
+
+  <!-- Main grid -->
+  <div class="grid3">
+
+    <!-- Left: Chat -->
+    <div>
+      <div class="panel">
+        <div class="panel-head">🤖 AI Agent — Natural Language</div>
+        <div class="panel-body">
+          <div class="quick-cmds">
+            <div class="quick-cmd" onclick="setCmd('Send $100 of ETH to 0xDEAD...BEEF')">$100 ETH ✅</div>
+            <div class="quick-cmd" onclick="setCmd('Send $500 of ETH to 0xDEAD...BEEF')">$500 ETH ❌</div>
+            <div class="quick-cmd" onclick="setCmd('Transfer $80 USDC to 0xABCD...1234')">$80 USDC ❌</div>
+            <div class="quick-cmd" onclick="setCmd('Send $50 of BTC to 0x1234...5678')">$50 BTC ❌</div>
+            <div class="quick-cmd" onclick="setCmd('What is my wallet address?')">Wallet info</div>
+          </div>
+          <div class="chat-box" id="chat-box">
+            <div class="chat-msg sys">
+              <div class="chat-role">system</div>
+              <div class="chat-text">Guardian Agent online. I can process transactions in natural language — but the private key is never accessible to me.</div>
+            </div>
+          </div>
+          <div class="chat-input-row">
+            <input class="chat-input" id="chat-input" placeholder="Send $100 of ETH to 0xDEAD...BEEF" onkeydown="if(event.key==='Enter')sendMsg()" />
+            <button class="send-btn" id="send-btn" onclick="sendMsg()">SEND</button>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Right: Tabs (Policy / Vault / History) -->
+    <div>
+      <div class="panel" style="height:100%">
+        <div class="tabs">
+          <div class="tab active" onclick="switchTab('policy',this)">🛡️ Policy</div>
+          <div class="tab" onclick="switchTab('vault',this)">🔒 Vault</div>
+          <div class="tab" onclick="switchTab('history',this)">📜 History</div>
+        </div>
+
+        <!-- Policy tab -->
+        <div class="tab-content show" id="tab-policy">
+          <div class="policy-row">
+            <span class="policy-key">Max spend (USD)</span>
+            <input class="policy-val" type="number" id="policy-max" value="200" />
+          </div>
+          <div class="toggle-row">
+            <span>ETH only</span>
+            <div class="toggle on" id="eth-only" onclick="this.classList.toggle('on')"></div>
+          </div>
+          <div class="toggle-row">
+            <span>Simulation required</span>
+            <div class="toggle on" id="sim-toggle" onclick="this.classList.toggle('on')"></div>
+          </div>
+          <div class="toggle-row">
+            <span>Require confirmation</span>
+            <div class="toggle on" id="confirm-toggle" onclick="this.classList.toggle('on')"></div>
+          </div>
+          <div><div class="guardian-tag">⚡ Guardian enforced</div></div>
+        </div>
+
+        <!-- Vault tab -->
+        <div class="tab-content" id="tab-vault">
+          <div class="vault-box">
+            <div class="vault-path">~/.guardian/wallets/default.vault</div>
+            <div class="vault-row"><span>Encryption</span><span class="vault-val">AES-256-GCM</span></div>
+            <div class="vault-row"><span>KDF</span><span class="vault-val">Argon2id</span></div>
+            <div class="vault-row"><span>Curve</span><span class="vault-val">secp256k1</span></div>
+            <div class="vault-row"><span>Chains</span><span class="vault-val">EVM · SOL · BTC</span></div>
+            <div class="vault-row"><span>Agent access</span><span style="color:var(--red);font-weight:700">DENIED</span></div>
+          </div>
+          <div class="vault-key" id="vault-key">
+            ████████████████████████<br/>
+            ████ ENCRYPTED KEY ██████<br/>
+            ████████████████████████<br/>
+            <span style="font-size:9px;color:#1c2235">← agent cannot read this →</span>
+          </div>
+          <div class="vault-status" id="vault-status">
+            <span style="font-size:15px">🔒</span>
+            <span style="color:var(--green)">Vault locked — key never exposed</span>
+          </div>
+          <div class="tx-result" id="tx-result">
+            <div class="tx-row"><span class="tx-key">Status</span><span class="tx-val" id="tr-status"></span></div>
+            <div class="tx-row"><span class="tx-key">TX Hash</span><span class="tx-val" id="tr-hash"></span></div>
+            <div class="tx-row"><span class="tx-key">Amount</span><span class="tx-val" id="tr-amount"></span></div>
+            <div class="tx-row"><span class="tx-key">Token</span><span class="tx-val" id="tr-token"></span></div>
+          </div>
+        </div>
+
+        <!-- History tab -->
+        <div class="tab-content" id="tab-history">
+          <div class="tx-history" id="tx-history">
+            <div class="tx-empty">No transactions yet.</div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Logs -->
+  <div class="logs">
+    <div class="panel-head">
+      📋 Guardian Event Log
+      <span style="margin-left:auto;font-size:9px;color:var(--text3)">LIVE</span>
+    </div>
+    <div class="log-body" id="log-body">
+      <div class="log-line"><span class="log-ts">[boot]</span><span class="log-msg">Guardian Agent initialized. Vault mounted. Policy engine online.</span></div>
+      <div class="log-line"><span class="log-ts">[sys]</span><span class="log-msg">Fetching live prices... <span class="log-cursor">█</span></span></div>
+    </div>
+  </div>
+
+</div>
+<script>
+  var busy = false;
+  var txHistoryData = [];
+
+  // ── Tab switching ─────────────────────────────────────────
+  function switchTab(name, el) {
+    document.querySelectorAll('.tab').forEach(function(t){ t.classList.remove('active'); });
+    document.querySelectorAll('.tab-content').forEach(function(t){ t.classList.remove('show'); });
+    el.classList.add('active');
+    document.getElementById('tab-'+name).classList.add('show');
+  }
+
+  // ── Live Prices (CoinGecko free API) ─────────────────────
+  async function fetchPrices() {
+    try {
+      var r = await fetch('https://api.coingecko.com/api/v3/simple/price?ids=ethereum,bitcoin,solana,usd-coin&vs_currencies=usd&include_24hr_change=true');
+      var d = await r.json();
+      var bar = document.getElementById('prices-bar');
+      var coins = [
+        { id:'ethereum', sym:'ETH', data:d.ethereum },
+        { id:'bitcoin',  sym:'BTC', data:d.bitcoin },
+        { id:'solana',   sym:'SOL', data:d.solana },
+        { id:'usd-coin', sym:'USDC',data:d['usd-coin'] }
+      ];
+      bar.innerHTML = coins.map(function(c, i){
+        if(!c.data) return '';
+        var chg = c.data.usd_24h_change;
+        var chgStr = (chg>=0?'+':'')+chg.toFixed(2)+'%';
+        var chgCls = chg>=0?'up':'dn';
+        return (i>0?'<div class="price-div"></div>':'')+
+          '<div class="price-item">'+
+          '<span class="price-sym">'+c.sym+'</span>'+
+          '<span class="price-val">$'+c.data.usd.toLocaleString()+'</span>'+
+          '<span class="price-chg '+chgCls+'">'+chgStr+'</span>'+
+          '</div>';
+      }).join('');
+      addLog('Live prices loaded from CoinGecko.','green');
+    } catch(e) {
+      document.getElementById('prices-bar').innerHTML = '<div class="price-loading">Price feed unavailable</div>';
+    }
+  }
+
+  // ── NLP Parser ───────────────────────────────────────────
+  var TOKENS = ['ETH','BTC','SOL','USDC','USDT','MATIC','BNB','AVAX','ARB','OP'];
+  var INFO_WORDS = ['address','wallet','balance','info','what','who','how','status','show'];
+
+  function parseIntent(msg) {
+    var lower = msg.toLowerCase();
+    var isSend = /send|transfer|pay|move|wire/i.test(msg);
+
+    if (!isSend && INFO_WORDS.some(function(w){ return lower.indexOf(w)!==-1; })) {
+      return { intent:'info' };
+    }
+    if (!isSend) return { intent:'clarify' };
+
+    var amountMatch = msg.match(/\$\s*([\d,]+(?:\.\d+)?)/);
+    if (!amountMatch) amountMatch = msg.match(/([\d,]+(?:\.\d+)?)\s*(?:dollars?|usd)/i);
+    if (!amountMatch) amountMatch = msg.match(/([\d,]+(?:\.\d+)?)/);
+    var amount = amountMatch ? parseFloat(amountMatch[1].replace(',','')) : null;
+
+    var token = null;
+    for (var i=0;i<TOKENS.length;i++) {
+      if (new RegExp('\\b'+TOKENS[i]+'\\b','i').test(msg)) { token=TOKENS[i]; break; }
+    }
+    if (!token) token = 'ETH';
+
+    var addrMatch = msg.match(/0x[a-fA-F0-9\.]{4,}/);
+    var to = addrMatch ? addrMatch[0] : '0xDEAD...BEEF';
+
+    if (!amount) return { intent:'clarify' };
+    return { intent:'send', token:token, amount:amount, to:to };
+  }
+
+  // ── Claude via proxy ──────────────────────────────────────
+  var SYSTEM_PROMPT = `You are Guardian Agent, a zero-trust AI blockchain wallet assistant.
+You help users send crypto but you NEVER access private keys — all transactions go through the Guardian Policy Engine.
+Parse the user's message and respond ONLY with valid JSON (no markdown):
+For send: {"intent":"send","token":"ETH","amount":100,"to":"0xDEAD...BEEF","message":"Routing $100 ETH to Guardian policy engine..."}
+For info: {"intent":"info","message":"Your EVM address: 0x742d35Cc6634C0532925a3b8D4C9E4d3F7b2a1e0"}
+For unclear: {"intent":"clarify","message":"Please specify: Send $X of TOKEN to 0x..."}`;
+
+  var chatHistory = [];
+
+  async function callAgent(msg) {
+    chatHistory.push({ role:'user', content:msg });
+    try {
+      var r = await fetch('/api/chat', {
+        method:'POST',
+        headers:{'Content-Type':'application/json'},
+        body: JSON.stringify({
+          model:'claude-sonnet-4-20250514',
+          max_tokens:200,
+          system: SYSTEM_PROMPT,
+          messages: chatHistory
+        })
+      });
+      if (!r.ok) throw new Error('proxy error');
+      var d = await r.json();
+      var text = d.content[0].text;
+      chatHistory.push({ role:'assistant', content:text });
+      var parsed = JSON.parse(text.replace(/```json|```/g,'').trim());
+      return parsed;
+    } catch(e) {
+      // Fallback to local parser
+      addLog('Claude proxy unavailable — using local NLP parser','amber');
+      var local = parseIntent(msg);
+      local.message = local.intent==='send'
+        ? 'Routing $'+local.amount+' of '+local.token+' through Guardian policy engine...'
+        : local.intent==='info'
+        ? 'Your EVM address: 0x742d35Cc6634C0532925a3b8D4C9E4d3F7b2a1e0. Vault: AES-256-GCM.'
+        : 'Could you clarify? Example: Send $100 of ETH to 0x...';
+      return local;
+    }
+  }
+
+  // ── Helpers ───────────────────────────────────────────────
+  function ts(){ var n=new Date(); return '['+pad(n.getHours())+':'+pad(n.getMinutes())+':'+pad(n.getSeconds())+']'; }
+  function pad(x){ return String(x).padStart(2,'0'); }
+  function sleep(ms){ return new Promise(function(r){ setTimeout(r,ms); }); }
+  function randHex(n){ var o='0x'; for(var i=0;i<n;i++) o+=Math.floor(Math.random()*256).toString(16).padStart(2,'0'); return o; }
+  function setCmd(t){ document.getElementById('chat-input').value=t; document.getElementById('chat-input').focus(); }
+
+  function addLog(msg,cls){
+    var lb=document.getElementById('log-body');
+    var d=document.createElement('div'); d.className='log-line';
+    d.innerHTML='<span class="log-ts">'+ts()+'</span><span class="log-msg '+(cls||'')+'">'+msg+'</span>';
+    lb.appendChild(d); lb.scrollTop=lb.scrollHeight;
+  }
+
+  function addChat(role,text){
+    var cb=document.getElementById('chat-box');
+    var d=document.createElement('div'); d.className='chat-msg '+role;
+    var label=role==='user'?'YOU':role==='agent'?'GUARDIAN AGENT':'SYSTEM';
+    d.innerHTML='<div class="chat-role">'+label+'</div><div class="chat-text">'+text+'</div>';
+    cb.appendChild(d); cb.scrollTop=cb.scrollHeight;
+  }
+
+  function setPipe(id,s){ var e=document.getElementById('ps-'+id); if(e) e.className='pipe-step '+(s||''); }
+  function setArrow(id,s){ var e=document.getElementById('pa-'+id); if(e) e.className='pipe-arrow '+(s||''); }
+  function resetPipe(){ ['agent','iface','policy','signer','vault'].forEach(function(s){setPipe(s,'');}); [1,2,3,4].forEach(function(i){setArrow(i,'');}); }
+  function setSign(id,s){ var e=document.getElementById('ss-'+id); if(e) e.className='sign-step '+(s||''); }
+  function showBanner(msg,t){ var b=document.getElementById('banner'); b.className='banner show '+t; b.innerHTML=msg; }
+  function hideBanner(){ document.getElementById('banner').className='banner'; }
+
+  function setVault(state){
+    var v=document.getElementById('vault-key'), s=document.getElementById('vault-status');
+    if(state==='decrypting'){
+      v.innerHTML='<span style="color:var(--amber)">▓</span>▓▓▓<span style="color:var(--amber)">▓</span>▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓<br/>██ DECRYPTING... ████████<br/>▓▓▓▓▓<span style="color:var(--amber)">▓</span>▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓<br/><span style="font-size:9px;color:var(--amber)">← key briefly in memory →</span>';
+      s.innerHTML='<span style="font-size:15px">🔓</span><span style="color:var(--amber)">Decrypting — signing only</span>';
+    } else if(state==='wiped'){
+      v.innerHTML='0x00000000000000000000000000<br/>0x00000000000000000000000000<br/>0x00000000000000000000000000<br/><span style="font-size:9px;color:var(--green)">← key wiped from memory ✓ →</span>';
+      s.innerHTML='<span style="font-size:16px">🔒</span><span style="color:var(--green)">Key zeroized — vault locked</span>';
+    } else {
+      v.innerHTML='████████████████████████<br/>████ ENCRYPTED KEY ██████<br/>████████████████████████<br/><span style="font-size:9px;color:#1c2235">← agent cannot read this →</span>';
+      s.innerHTML='<span style="font-size:16px">🔒</span><span style="color:var(--green)">Vault locked — key never exposed</span>';
+    }
+  }
+
+  function addToHistory(token, amount, success, reason, txHash){
+    var container = document.getElementById('tx-history');
+    if(container.querySelector('.tx-empty')) container.innerHTML='';
+    var d=document.createElement('div'); d.className='tx-hist-item';
+    d.innerHTML=
+      '<div class="tx-hist-left">'+
+        '<div class="tx-hist-detail">'+amount.toFixed(2)+' '+token+'</div>'+
+        '<div class="tx-hist-hash">'+(txHash?txHash.slice(0,18)+'...':reason)+'</div>'+
+      '</div>'+
+      '<div class="tx-hist-status '+(success?'ok':'rej')+'">'+(success?'CONFIRMED':'REJECTED')+'</div>';
+    container.insertBefore(d, container.firstChild);
+  }
+
+  // ── Signing flow ──────────────────────────────────────────
+  async function runSigningFlow(token, amount) {
+    var maxSpend = parseFloat(document.getElementById('policy-max').value)||200;
+    var ethOnly  = document.getElementById('eth-only').classList.contains('on');
+    var simReq   = document.getElementById('sim-toggle').classList.contains('on');
+
+    setPipe('policy','active');
+    showBanner('🛡️ Evaluating policies...','info');
+    addLog('PolicyEngine → max_spend: $'+amount.toFixed(2)+' vs limit $'+maxSpend.toFixed(2),'');
+    await sleep(600);
+
+    var rejected=false, reason='';
+    if(amount>maxSpend){ rejected=true; reason='$'+amount.toFixed(2)+' exceeds limit $'+maxSpend.toFixed(2); }
+    else if(ethOnly && token.toUpperCase()!=='ETH'){ rejected=true; reason='Token '+token+' blocked — ETH only policy active'; }
+
+    if(rejected){
+      addLog('PolicyEngine → REJECTED: '+reason,'red');
+      setPipe('policy','rejected'); setArrow(2,'rejected');
+      showBanner('❌ Rejected: '+reason,'fail');
+      addLog('Vault untouched. Key never accessed.','amber');
+      addToHistory(token, amount, false, reason, null);
+      return { success:false, reason };
+    }
+
+    addLog('PolicyEngine → max_spend: PASS ✓','green'); await sleep(300);
+    addLog('PolicyEngine → token_allowlist: PASS ✓ ('+token+' allowed)','green'); await sleep(300);
+    if(simReq){ addLog('PolicyEngine → running simulation...',''); await sleep(700); addLog('PolicyEngine → simulation: PASS ✓','green'); }
+
+    setPipe('policy','done'); setArrow(3,'done');
+    showBanner('✅ Policy passed — initiating signing','pass');
+    await sleep(400);
+
+    setPipe('signer','active');
+    document.getElementById('sign-steps').className='sign-steps show';
+    addLog('Signer → requesting key from vault (sign-only)...','blue');
+    await sleep(400);
+
+    setPipe('vault','active'); setVault('decrypting');
+    setSign(1,'active'); await sleep(950); setSign(1,'done');
+    addLog('Vault → key decrypted in isolated memory region','amber'); await sleep(200);
+
+    setSign(2,'active'); addLog('Signer → signing with secp256k1...','blue');
+    await sleep(950); setSign(2,'done');
+    addLog('Signer → sig: '+randHex(16)+'...','green'); await sleep(200);
+
+    setSign(3,'active'); await sleep(750);
+    setSign(3,'warn'); setVault('wiped');
+    addLog('Vault → KEY ZEROIZED. Vault re-locked.','amber');
+    setPipe('vault','done'); await sleep(300);
+
+    setSign(4,'active'); await sleep(650);
+    setSign(4,'done'); setPipe('signer','done'); setArrow(4,'done');
+
+    var txHash = randHex(32);
+    addLog('Network → tx broadcast: '+txHash,'green');
+    addLog('Agent received tx hash only. Key never exposed. ✓','green');
+    showBanner('✅ Transaction complete — key never left the vault','pass');
+    addToHistory(token, amount, true, '', txHash);
+    return { success:true, txHash, amount, token };
+  }
+
+  // ── Main send ─────────────────────────────────────────────
+  async function sendMsg() {
+    if(busy) return;
+    var input = document.getElementById('chat-input');
+    var msg = input.value.trim();
+    if(!msg) return;
+
+    busy=true;
+    document.getElementById('send-btn').disabled=true;
+    input.value='';
+
+    addChat('user', msg);
+    addLog('Agent → "'+msg+'"','hi');
+
+    resetPipe(); hideBanner(); setVault('locked');
+    document.getElementById('sign-steps').className='sign-steps';
+    document.getElementById('tx-result').className='tx-result';
+    [1,2,3,4].forEach(function(i){setSign(i,'');});
+
+    setPipe('agent','active');
+    showBanner('🤖 Agent processing...','info');
+    addLog('Agent → parsing request with Claude...','blue');
+
+    var parsed = await callAgent(msg);
+    addLog('Agent → intent: '+parsed.intent+(parsed.token?' | '+parsed.token:'')+(parsed.amount?' | $'+parsed.amount:''),'blue');
+    setPipe('agent','done'); setArrow(1,'lit');
+    addChat('agent', parsed.message||'Processing...');
+
+    if(parsed.intent==='send'){
+      setPipe('iface','active');
+      addLog('Interface → token: '+parsed.token+', amount: $'+parsed.amount.toFixed(2)+', to: '+parsed.to,'');
+      await sleep(500);
+      setPipe('iface','done'); setArrow(2,'lit'); await sleep(300);
+
+      var result = await runSigningFlow(parsed.token, parsed.amount);
+
+      if(result.success){
+        document.getElementById('tr-status').textContent='CONFIRMED ✓';
+        document.getElementById('tr-hash').textContent=result.txHash.slice(0,22)+'...';
+        document.getElementById('tr-amount').textContent='$'+result.amount.toFixed(2);
+        document.getElementById('tr-token').textContent=result.token;
+        document.getElementById('tx-result').className='tx-result show';
+        addChat('agent','✅ Confirmed. TX: '+result.txHash.slice(0,18)+'... The key was never accessible to me.');
+      } else {
+        addChat('agent','❌ Blocked by Guardian policy: '+result.reason);
+      }
+    } else {
+      setPipe('iface','done'); setArrow(1,'lit');
+      hideBanner();
+      addLog('Agent → non-transaction request handled','');
+    }
+
+    busy=false;
+    document.getElementById('send-btn').disabled=false;
+  }
+
+  // ── Init ──────────────────────────────────────────────────
+  fetchPrices();
+  setInterval(fetchPrices, 60000);
+</script>
+</body>
+</html>
